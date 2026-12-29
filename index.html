@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Temazos en el tiempo</title>
+<meta name="description" content="Juego musical para jugar en familia: la música suena en el ordenador y cada uno juega desde su móvil colocando canciones en su línea del tiempo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg class="picado" id="picado" viewBox="0 0 1200 90" preserveAspectRatio="none" aria-hidden="true"></svg>
+
+<main id="home" class="screen hide">
+  <div class="hero">
+    <div class="disc big-disc spin-slow" aria-hidden="true"><div class="lbl">TEMAZOS</div></div>
+    <div>
+      <h1>Temazos en el tiempo</h1>
+      <p class="sub">Edición México. Suena una canción y tienes que adivinar de qué año es.</p>
+      <div class="col">
+        <button class="pri xl" id="create">Crear partida en esta pantalla</button>
+        <p class="hint">Hazlo en el ordenador o la tele: ahí sonará la música.</p>
+        <form id="joinForm" class="row">
+          <input id="joinCode" maxlength="4" placeholder="Código" autocomplete="off" aria-label="Código de la sala">
+          <button type="submit" class="alt xl">Unirme con mi móvil</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</main>
+
+<main id="host" class="screen hide"></main>
+<main id="player" class="screen hide"></main>
+
+<div id="toasts" aria-live="polite"></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="songs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
