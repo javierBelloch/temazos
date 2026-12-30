@@ -184,3 +184,8 @@ background:repeating-radial-gradient(circle,#ffffff10 0 1px,transparent 1px 7px)
 .face.back .ar{font-size:clamp(15px,2.4vh,20px);font-weight:600;color:var(--mut)}
 .minfo h2{margin-bottom:6px}
 .part{width:min(220px,60vw);aspect-ratio:1;object-fit:cover;border-radius:18px;display:block;margin:0 auto 10px;box-shadow:0 6px 0 #0002}
+.top{position:relative;z-index:16}
+.tools{margin-left:auto;gap:8px}
+.tools button{min-height:42px;padding:8px 14px;font-size:15px}
+.top .codebox{margin-left:0}
+.modal.pause{z-index:25}

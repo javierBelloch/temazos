@@ -14,10 +14,12 @@ No hace falta instalar nada. Lo mejor es que todos estén conectados al mismo wi
 
 - Cada jugador empieza con 1 carta descubierta y 2 fichas (máximo 5).
 - En su turno, el jugador coloca la canción en su línea del tiempo desde el móvil. Si acierta el hueco, se queda la carta.
-- Mientras suena, todos pueden escribir el título o el artista. El primero que acierta el título gana 1 ficha, y el primero que acierta el artista, otra. No importan las tildes ni las pequeñas erratas.
-- Los demás pueden apostar 1 ficha a si la canción es de antes o de después de un año. Si aciertan, recuperan la ficha y ganan otra.
-- Robar (1 ficha): cuando el del turno ha colocado la carta, otro jugador puede elegir un hueco distinto. Si el del turno falla y el ladrón acierta, la carta es para el ladrón.
-- Saltar canción: 1 ficha. Comprar carta: 3 fichas.
+- Modo clásico: por turnos y con tiempo limitado. Solo el jugador del turno coloca la carta y escribe el título y el artista (1 ficha por cada acierto). Los demás miran.
+- Modo fiesta: todos pueden escribir el título o el artista. Si lo acierta el jugador del turno, la ficha es suya aunque lo escriba después; si no, es del primero que acertó. No importan las tildes ni las pequeñas erratas.
+- En el modo fiesta, los demás pueden apostar 1 ficha a si la canción es de antes o de después de un año. Si aciertan, recuperan la ficha y ganan otra.
+- Robar (1 ficha, modo fiesta): cuando el del turno ha colocado la carta, otro jugador puede elegir un hueco distinto. Si el del turno falla y el ladrón acierta, la carta es para el ladrón.
+- Saltar canción: 1 ficha.
+- En la pantalla del ordenador hay botones para pausar el juego y para volver a la sala.
 - Gana quien junte primero las cartas acordadas.
 
 ## Detalles técnicos
