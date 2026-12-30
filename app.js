@@ -14,22 +14,6 @@ const cardHTML = (c, cls = '') => `<div class="card ${cls}"><div class="y">${c.y
 const newCode = () => Array.from({length: 4}, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
 const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
-/* ---------- papel picado ---------- */
-{
-  const cols = ['#ffc21a','#00a19a','#ff7a00','#7b2cbf','#2fbf4a','#ffffff','#ff4fa3'];
-  let s = '<path d="M0 6 Q600 22 1200 6" stroke="#22101a" stroke-width="2" fill="none" opacity=".5"/>';
-  for (let i = 0; i < 16; i++) {
-    const x = i * 75 + 4, w = 67, y = 8 + Math.sin(i / 15 * Math.PI) * 9, c = cols[i % cols.length];
-    let zig = ''; for (let j = 0; j <= 6; j++) zig += ` L${x + w - j * w / 6} ${y + 70 + (j % 2 ? 8 : 0)}`;
-    const cx = x + w / 2, cy = y + 34;
-    s += `<path fill="${c}" fill-rule="evenodd" d="M${x} ${y} L${x + w} ${y}${zig} Z
-      M${cx} ${cy - 16} L${cx + 11} ${cy} L${cx} ${cy + 16} L${cx - 11} ${cy} Z
-      M${x + 12} ${y + 12} h8 v8 h-8 Z M${x + w - 20} ${y + 12} h8 v8 h-8 Z
-      M${x + 14} ${y + 54} a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 Z M${x + w - 22} ${y + 54} a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 Z"/>`;
-  }
-  $('picado').innerHTML = s;
-}
-
 /* ---------- efectos: toasts, confeti, sonidos ---------- */
 function toast(text) {
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = text;
@@ -105,9 +89,10 @@ function Home() {
 /* ======================= PANTALLA (ORDENADOR) ======================= */
 function Host(code) {
   const KEY = 'temazos-host-' + code;
-  const fresh = () => ({code, settings: {target: 10, mix: 'mx', era: 'all', timer: 0, guessing: true}, players: [], deck: [], cur: 0,
+  const fresh = () => ({code, settings: {target: 10, mix: 'mx', era: 'all', timer: 40, guessing: true, mode: 'classic'}, players: [], deck: [], cur: 0,
     phase: 'lobby', card: null, slot: null, steals: [], bets: {}, pivot: 1995, guess: {title: null, artist: null}, tries: {}, result: null, deadline: null});
   let H = store.get(KEY) || fresh();
+  H.settings = Object.assign({mode: 'classic'}, H.settings);
   H.players.forEach(p => { p.online = false; });
   if (H.phase === 'turn' && H.deadline) H.deadline = Date.now() + H.settings.timer * 1000;
   const conns = {};
@@ -136,13 +121,13 @@ function Host(code) {
   const send = (pid, o) => { const c = conns[pid]; if (c && c.open) try { c.send(o); } catch (e) {} };
   function view(p) {
     const a = active(), A = aState === 'ready' ? (playing ? 'playing' : 'ready') : aState;
-    return {phase: H.phase, code, target: H.settings.target, guessing: H.settings.guessing, me: {pid: p.pid, name: p.name, f: p.f, tl: p.tl.map(card)},
+    return {phase: H.phase, code, target: H.settings.target, guessing: H.settings.guessing, mode: H.settings.mode, left: H.phase === 'turn' && H.deadline ? Math.max(0, H.deadline - Date.now()) : null, me: {pid: p.pid, name: p.name, f: p.f, tl: p.tl.map(card)},
       isActive: !!a && a.pid === p.pid, players: H.players.map(q => ({name: q.name, n: q.tl.length, f: q.f, online: q.online})),
       active: a ? {name: a.name, tl: a.tl.map(card)} : null, slot: H.slot,
       steals: H.steals.map(s => ({slot: s.slot, name: nameOf(s.pid), mine: s.pid === p.pid})),
       pivot: H.pivot, myBet: H.bets[p.pid] || null, tries: H.tries[p.pid] || 0,
       guess: {title: H.guess.title ? nameOf(H.guess.title) : null, artist: H.guess.artist ? nameOf(H.guess.artist) : null},
-      audio: A, result: H.phase === 'reveal' ? {card: card(H.card), lines: H.result.lines, mine: H.result.per[p.pid] || []} : null,
+      audio: A, result: H.phase === 'reveal' ? {card: card(H.card), art: H.result.art || null, lines: H.result.lines, mine: H.result.per[p.pid] || []} : null,
       ranking: H.phase === 'end' ? ranking().map(q => ({name: q.name, n: q.tl.length})) : null};
   }
   const broadcast = () => H.players.forEach(p => send(p.pid, {t: 'state', v: view(p)}));
@@ -175,13 +160,13 @@ function Host(code) {
       case 'buy': if (isAct && H.phase === 'turn' && p.f >= 3 && !H.steals.length) { p.f -= 3; H.slot = null; reveal(true); } break;
       case 'steal': {
         const s = +d.slot, a = active();
-        if (!isAct && H.phase === 'turn' && H.slot != null && p.f >= 1 && s >= 0 && s <= a.tl.length && s !== H.slot && !H.steals.some(x => x.pid === p.pid || x.slot === s)) {
+        if (H.settings.mode === 'party' && !isAct && H.phase === 'turn' && H.slot != null && p.f >= 1 && s >= 0 && s <= a.tl.length && s !== H.slot && !H.steals.some(x => x.pid === p.pid || x.slot === s)) {
           p.f--; H.steals.push({pid: p.pid, slot: s, ts: Date.now()}); toast('¡' + p.name + ' intenta robar!'); beep(); commit();
         } break;
       }
-      case 'bet': if (!isAct && H.phase === 'turn' && p.f >= 1 && !H.bets[p.pid] && (d.side === 'before' || d.side === 'after')) { p.f--; H.bets[p.pid] = d.side; toast(p.name + ' ha apostado'); commit(); } break;
+      case 'bet': if (H.settings.mode === 'party' && !isAct && H.phase === 'turn' && p.f >= 1 && !H.bets[p.pid] && (d.side === 'before' || d.side === 'after')) { p.f--; H.bets[p.pid] = d.side; toast(p.name + ' ha apostado'); commit(); } break;
       case 'guess': {
-        if (H.phase !== 'turn' || !H.settings.guessing) return;
+        if (H.phase !== 'turn' || !H.settings.guessing || (H.settings.mode === 'classic' && !isAct)) return;
         H.tries[p.pid] = (H.tries[p.pid] || 0) + 1; if (H.tries[p.pid] > 12) return;
         const s = SONGS[H.card], txt = String(d.text || '').slice(0, 120), got = [];
         if (!H.guess.title && titlesOf(s).some(t => matches(txt, t))) { H.guess.title = p.pid; got.push('el título'); }
@@ -210,22 +195,24 @@ function Host(code) {
     if (k in cache) return cache[k];
     const s = SONGS[k], a = s.a.split(/ ft\. | & | y |, /)[0], t = s.t.replace(/\(.*?\)/g, ' ');
     const n = x => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-    let url = null;
+    let url = null, art = null;
     try {
-      const d = await jsonp('https://itunes.apple.com/search?term=' + encodeURIComponent(n(a + ' ' + t)) + '&media=music&entity=song&limit=20&country=MX');
+      const d = await jsonp('https://itunes.apple.com/search?term=' + encodeURIComponent(n(a + ' ' + t)) + '&media=music&entity=song&limit=20&country=' + (H.settings.mix === 'es' ? 'ES' : 'MX'));
       const r = (d && d.results) || [], na = n(a), nt = n(t).split(' ').slice(0, 3).join(' ');
       const ok = x => n(x.artistName || '').includes(na) && n(x.trackName || '').includes(nt) && x.previewUrl;
       const bad = x => /karaoke|tribute|cover|instrumental/i.test((x.trackName || '') + (x.collectionName || ''));
       const pick = r.find(x => ok(x) && !bad(x)) || r.find(ok);
       url = pick ? pick.previewUrl : null;
+      art = pick && pick.artworkUrl100 ? pick.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb') : null;
     } catch (e) { url = null; }
-    return (cache[k] = url);
+    return (cache[k] = {url, art});
   }
   async function prepare(k, autoplay) {
     audio.pause(); playing = false; aFor = k; aState = 'loading'; updAudio();
-    const url = await findPreview(k);
+    const {url} = await findPreview(k);
     if (aFor !== k) return;
     if (url) { audio.src = url; aState = 'ready'; if (autoplay) music('play'); } else aState = 'none';
+    if (H.phase === 'turn' && H.card === k && H.settings.timer && !H.deadline) { H.deadline = Date.now() + H.settings.timer * 1000; save(); render(); }
     updAudio(); broadcast();
   }
   function music(a) {
@@ -256,7 +243,7 @@ function Host(code) {
   function startGame() {
     const st = H.settings;
     let pool = SONGS.map((s, i) => ({s, i})).filter(({s}) =>
-      (st.mix === 'mx' || (st.mix === 'mxonly' ? s.g === 'mx' : st.mix === 'es' ? s.g !== 'en' : s.g === 'en')) &&
+      (st.mix === 'mx' ? s.g !== 'esx' : st.mix === 'es' ? s.g !== 'mx' : st.mix === 'mxonly' ? s.g === 'mx' : s.g === 'en') &&
       (st.era === 'all' || (st.era === 'old' ? s.y < 1990 : s.y >= 1990))).map(o => o.i);
     if (pool.length < H.players.length * (st.target + 2)) pool = SONGS.map((_, i) => i);
     H.deck = shuffle(pool);
@@ -269,7 +256,7 @@ function Host(code) {
     H.card = H.deck.pop(); H.slot = null; H.steals = []; H.bets = {}; H.guess = {title: null, artist: null}; H.tries = {}; H.result = null;
     const opts = [1975, 1980, 1985, 1990, 1995, 2000, 2005, 2010, 2015];
     H.pivot = opts[Math.floor(Math.random() * opts.length)];
-    H.deadline = H.settings.timer ? Date.now() + H.settings.timer * 1000 + 3000 : null;
+    H.deadline = null;
     H.phase = 'turn'; built = ''; commit(); prepare(H.card, true);
   }
   function reveal(bought) {
@@ -293,7 +280,7 @@ function Host(code) {
     }
     if (H.guess.title) { lines.push({txt: nameOf(H.guess.title) + ' acertó el título (+1 ficha).', good: true}); add(H.guess.title, 'Acertaste el título: +1 ficha.', true); }
     if (H.guess.artist) { lines.push({txt: nameOf(H.guess.artist) + ' acertó el artista (+1 ficha).', good: true}); add(H.guess.artist, 'Acertaste el artista: +1 ficha.', true); }
-    H.result = {lines, per, won}; H.phase = 'reveal'; H.deadline = null; built = '';
+    H.result = {lines, per, won, art: (cache[H.card] || {}).art || null}; H.phase = 'reveal'; H.deadline = null; built = '';
     commit();
     setTimeout(() => { if (won) { confetti(); beep('good'); } else beep('bad'); }, 700);
   }
@@ -313,10 +300,10 @@ function Host(code) {
   /* --- pintado --- */
   const RULES = [
     ['1', 'Entra desde tu móvil', 'Escanea el código QR o abre el enlace y escribe el código de la sala. Cada jugador empieza con una canción descubierta y 2 fichas.'],
-    ['2', 'Suena un temazo', 'La música suena en esta pantalla. El jugador del turno coloca la canción en su línea del tiempo desde su móvil: antes o después de sus cartas, según el año.'],
-    ['3', 'Adivina título y artista', 'Mientras suena, todos pueden escribir en su móvil qué canción es. El primero que acierte el título gana 1 ficha, y el primero que acierte el artista, otra.'],
-    ['4', 'Apuesta y roba', 'Los demás pueden apostar 1 ficha a si la canción es de antes o de después de un año. Si aciertan, ganan 1 ficha. También pueden robar: si el del turno falla y tú eliges el hueco bueno, te llevas la carta.'],
-    ['5', 'Revela la carta', 'La carta se da la vuelta y enseña el año, el título y el artista. Si está bien colocada, te la quedas.'],
+    ['2', 'Suena un temazo', 'La música suena en esta pantalla. El jugador del turno coloca la canción en su línea del tiempo desde su móvil: a la IZQUIERDA si crees que es más antigua y a la DERECHA si crees que es más nueva.'],
+    ['3', 'Contra el reloj', 'En el modo clásico tienes un tiempo limitado para colocarla y para escribir el título y el artista. Cada acierto de título o artista da 1 ficha. Si se acaba el tiempo, se revela la carta.'],
+    ['4', 'Modo fiesta', 'En el modo fiesta todos participan: cualquiera puede adivinar el título y el artista, apostar si es de antes o de después de un año, o robar la carta eligiendo otro hueco.'],
+    ['5', 'Revela la carta', 'La carta se da la vuelta y enseña la portada, el año, el título y el artista. Si está bien colocada, te la quedas.'],
     ['6', 'Usa tus fichas', '1 ficha para saltar una canción y 3 para comprar una carta directamente. Máximo 5 fichas. Gana quien junte primero las cartas acordadas.'],
   ];
   function chips() {
@@ -346,17 +333,18 @@ function Host(code) {
         <div class="panel"><h3>Entrad desde el móvil</h3><div class="qr" id="qr"></div><div class="mut">Código de la sala</div><div class="code">${code}</div><div class="url mut">${esc(joinUrl)}</div><p class="small mut" id="net"></p></div>
         <div class="panel"><h3>Jugadores</h3><div class="plist" id="plist"></div><p class="small mut" style="margin-top:12px">Mínimo 2 jugadores, máximo 10. Si alguien entra tarde, se suma con una carta.</p></div>
         <div class="panel"><h3>Partida</h3>
+          <label for="sMode">Modo de juego</label><select id="sMode">${[['classic', 'Clásico: por turnos, los demás miran'], ['party', 'Fiesta: todos apuestan, roban y adivinan']].map(([v, l]) => `<option value="${v}" ${v === H.settings.mode ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <label for="sTarget">Cartas para ganar</label><select id="sTarget">${[5, 8, 10, 12].map(n => `<option ${n === H.settings.target ? 'selected' : ''}>${n}</option>`).join('')}</select>
-          <label for="sMix">Música</label><select id="sMix">${[['mx', 'Mezcla para México'], ['mxonly', 'Solo artistas mexicanos'], ['es', 'Solo en español'], ['en', 'Solo en inglés']].map(([v, l]) => `<option value="${v}" ${v === H.settings.mix ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <label for="sMix">Música</label><select id="sMix">${[['mx', 'Modo México'], ['es', 'Modo España'], ['mxonly', 'Solo artistas mexicanos'], ['en', 'Solo en inglés']].map(([v, l]) => `<option value="${v}" ${v === H.settings.mix ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <label for="sEra">Época</label><select id="sEra">${[['all', 'Todas'], ['old', 'Hasta 1989'], ['new', 'Desde 1990']].map(([v, l]) => `<option value="${v}" ${v === H.settings.era ? 'selected' : ''}>${l}</option>`).join('')}</select>
-          <label for="sTimer">Tiempo por turno</label><select id="sTimer">${[[0, 'Sin límite'], [30, '30 segundos'], [45, '45 segundos'], [60, '60 segundos']].map(([v, l]) => `<option value="${v}" ${v === H.settings.timer ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <label for="sTimer">Tiempo por turno</label><select id="sTimer">${[[30, '30 segundos'], [40, '40 segundos'], [60, '60 segundos'], [0, 'Sin límite']].map(([v, l]) => `<option value="${v}" ${v === H.settings.timer ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <label for="sGuess">Título y artista</label><select id="sGuess"><option value="1" ${H.settings.guessing ? 'selected' : ''}>Se escriben en el móvil</option><option value="0" ${H.settings.guessing ? '' : 'selected'}>Se dicen en voz alta</option></select>
           <p></p><button class="pri xl wide" id="go">Empezar partida</button></div>
       </div>
       <div class="panel rules"><h2>Cómo se juega</h2><div class="slides" id="slides">${RULES.map(([n, h, p]) => `<div class="slide"><div class="n">${n}</div><div><h3>${h}</h3><p>${p}</p></div></div>`).join('')}</div><div class="dots" id="dots">${RULES.map((_, i) => `<button aria-label="Norma ${i + 1}" data-dot="${i}"></button>`).join('')}</div></div>`;
       try { new QRCode($('qr'), {text: joinUrl, width: 200, height: 200, colorDark: '#22101a', colorLight: '#ffffff'}); } catch (e) { $('qr').textContent = 'QR no disponible: usad el código.'; }
       const sv = (id, k, f) => $(id).addEventListener('change', e => { H.settings[k] = f(e.target.value); save(); });
-      sv('sTarget', 'target', Number); sv('sMix', 'mix', String); sv('sEra', 'era', String); sv('sTimer', 'timer', Number); sv('sGuess', 'guessing', v => v === '1');
+      sv('sMode', 'mode', String); sv('sTarget', 'target', Number); sv('sMix', 'mix', String); sv('sEra', 'era', String); sv('sTimer', 'timer', Number); sv('sGuess', 'guessing', v => v === '1');
       $('go').onclick = () => { if (actx == null) beep('tick'); startGame(); };
       const sl = $('slides'); let idx = 0;
       const go = i => { idx = (i + RULES.length) % RULES.length; sl.scrollTo({left: sl.clientWidth * idx, behavior: reduce ? 'auto' : 'smooth'}); [...$('dots').children].forEach((b, j) => b.classList.toggle('on', j === idx)); };
@@ -383,22 +371,24 @@ function Host(code) {
           <div><div class="mut" style="color:#fffc">Turno de</div><h1 class="who">${esc(a.name)}</h1>
           <div class="row ctrls"><button class="pri xl" id="hplay">▶ Escuchar</button><button class="xl" id="hrep">Desde el principio</button><span class="timer" id="htimer"></span></div>
           <p id="hstat"></p></div></div>
-        <div class="board"><h3>Línea del tiempo de ${esc(a.name)}</h3><div class="tl" id="htl"></div></div>
-        <div class="side"><div class="panel" id="hguess"></div><div class="panel" id="hbets"></div><div class="panel"><h3>Revelar</h3><p class="mut" id="hwait"></p><button class="pri xl wide" id="hrev">Revelar carta</button></div></div>`;
+        <div class="board"><h3>Línea del tiempo de ${esc(a.name)}</h3><div class="dir"><span>← Más antigua (años menores)</span><span>Más nueva (años mayores) →</span></div><div class="tl" id="htl"></div></div>
+        <div class="side"><div class="panel" id="hguess"></div>${H.settings.mode === 'party' ? '<div class="panel" id="hbets"></div>' : ''}<div class="panel"><h3>Revelar</h3><p class="mut" id="hwait"></p><button class="pri xl wide" id="hrev">Revelar carta</button></div></div>`;
       $('hplay').onclick = () => music(playing ? 'pause' : 'play');
       $('hrep').onclick = () => music('replay');
       $('hrev').onclick = () => reveal();
       updAudio();
       return;
     }
-    // reveal
-    const s = SONGS[H.card];
+    // reveal: ventana grande con la carta
+    const s = SONGS[H.card], art = H.result.art;
     root.innerHTML = `<div class="top"><div class="row" id="chips"></div><div class="codebox">Sala ${code}</div></div>
-      <div class="reveal"><div class="flipwrap"><div class="flip" id="hflip"><div class="face front"><div class="disc" style="--s:min(240px,60vw)"><div class="lbl">TEMAZO</div></div></div>
-        <div class="face back"><div class="big">${s.y}</div><div class="tt">${esc(s.t)}</div><div class="mut" style="font-size:20px;font-weight:600">${esc(s.a)}</div></div></div></div>
-      <div><h2>${esc(a.name)}</h2><ul class="notes" id="hnotes"></ul><div id="haward"></div>
-        <div class="row"><button class="pri xl" id="hnext">Siguiente turno</button><a class="small" style="color:#fff" href="https://open.spotify.com/search/${encodeURIComponent(s.t + ' ' + s.a)}" target="_blank" rel="noopener">Escucharla entera</a></div></div></div>
-      <div class="board"><h3>Línea del tiempo de ${esc(a.name)}</h3><div class="tl" id="htl"></div></div>`;
+      <div class="board"><h3>Línea del tiempo de ${esc(a.name)}</h3><div class="dir"><span>← Más antigua (años menores)</span><span>Más nueva (años mayores) →</span></div><div class="tl" id="htl"></div></div>
+      <div class="modal"><div class="mbox">
+        <div class="flipwrap"><div class="flip" id="hflip"><div class="face front"><div class="disc" style="--s:min(240px,60vw)"><div class="lbl">TEMAZO</div></div></div>
+          <div class="face back">${art ? `<img class="art" src="${esc(art)}" alt="Portada de ${esc(s.t)}">` : ''}<div class="big">${s.y}</div><div class="tt">${esc(s.t)}</div><div class="ar">${esc(s.a)}</div></div></div></div>
+        <div class="minfo"><h2>Turno de ${esc(a.name)}</h2><ul class="notes" id="hnotes"></ul><div id="haward"></div>
+          <div class="row"><button class="pri xl" id="hnext">Siguiente turno</button><a class="small" style="color:#fff" href="https://open.spotify.com/search/${encodeURIComponent(s.t + ' ' + s.a)}" target="_blank" rel="noopener">Escucharla entera</a></div></div>
+      </div></div>`;
     $('hnext').onclick = next;
     setTimeout(() => { const f = $('hflip'); if (f) f.classList.add('go'); }, 120);
   }
@@ -418,10 +408,10 @@ function Host(code) {
     if (H.phase === 'turn') {
       const g = H.guess;
       $('hguess').innerHTML = H.settings.guessing
-        ? `<h3>¿Qué canción es?</h3><p class="mut">Escribidlo en el móvil. El primero que acierte gana ficha.</p><div class="guessline">Título: ${g.title ? '<b>¡' + esc(nameOf(g.title)) + ' lo tiene!</b>' : '…'}</div><div class="guessline">Artista: ${g.artist ? '<b>¡' + esc(nameOf(g.artist)) + ' lo tiene!</b>' : '…'}</div>`
+        ? `<h3>¿Qué canción es?</h3><p class="mut">${H.settings.mode === 'classic' ? 'Solo ' + esc(a.name) + ' puede escribirlo en su móvil. El título y el artista dan 1 ficha cada uno.' : 'Escribidlo en el móvil. El primero que acierte gana ficha.'}</p><div class="guessline">Título: ${g.title ? '<b>¡' + esc(nameOf(g.title)) + ' lo tiene!</b>' : '…'}</div><div class="guessline">Artista: ${g.artist ? '<b>¡' + esc(nameOf(g.artist)) + ' lo tiene!</b>' : '…'}</div>`
         : `<h3>¿Qué canción es?</h3><p class="mut">Decidlo en voz alta. Al revelar podréis dar las fichas a quien acertó.</p>`;
       const nb = Object.keys(H.bets).length;
-      $('hbets').innerHTML = `<h3>Apuesta</h3><p style="font-size:20px;font-weight:800">¿Antes o después de ${H.pivot}?</p><p class="mut">${nb ? nb + (nb > 1 ? ' apuestas' : ' apuesta') : 'Nadie ha apostado todavía'}${H.steals.length ? ' · ' + H.steals.length + (H.steals.length > 1 ? ' robos' : ' robo') : ''}</p>`;
+      if ($('hbets')) $('hbets').innerHTML = `<h3>Apuesta</h3><p style="font-size:20px;font-weight:800">¿Antes o después de ${H.pivot}?</p><p class="mut">${nb ? nb + (nb > 1 ? ' apuestas' : ' apuesta') : 'Nadie ha apostado todavía'}${H.steals.length ? ' · ' + H.steals.length + (H.steals.length > 1 ? ' robos' : ' robo') : ''}</p>`;
       $('hwait').textContent = H.slot == null ? 'Esperando a que ' + a.name + ' coloque la carta desde su móvil.' : a.name + ' ya la ha colocado. Revelad cuando queráis.';
       $('hrev').disabled = H.slot == null;
     } else {
@@ -449,7 +439,8 @@ function Player(code) {
   const root = $('player'); root.classList.remove('hide');
   const PK = 'temazos-pid' + (qs.get('yo') || ''); let pid = store.get(PK); if (!pid) { pid = 'p' + Math.random().toString(36).slice(2, 12); store.set(PK, pid); }
   let name = store.get('temazos-name') || '';
-  let peer = null, conn = null, V = null, status = 'form', lastPhase = '', lastKey = '';
+  let peer = null, conn = null, V = null, status = 'form', lastPhase = '', lastKey = '', endAt = null;
+  setInterval(() => { const t = $('ptimer'); if (!t) return; if (!endAt || !V || V.phase !== 'turn') { t.textContent = ''; return; } const l = Math.max(0, Math.ceil((endAt - Date.now()) / 1000)); t.textContent = l + ' s'; t.classList.toggle('low', l <= 5); }, 250);
   code = (code || '').toUpperCase();
 
   function form(msg) {
@@ -494,7 +485,8 @@ function Player(code) {
 
   function draw() {
     const v = V, me = v.me;
-    const head = `<div class="head"><span class="lil">Sala ${esc(v.code)}</span><span class="me">${esc(me.name)} · ${me.tl.length}/${v.target} ${coins(me.f)}</span></div>`;
+    endAt = v.left != null ? Date.now() + v.left : null;
+    const head = `<div class="head"><span class="lil">Sala ${esc(v.code)} <span class="timer" id="ptimer"></span></span><span class="me">${esc(me.name)} · ${me.tl.length}/${v.target} ${coins(me.f)}</span></div>`;
     // guardar lo que se está escribiendo
     const gin = $('gin'), typed = gin ? gin.value : '', focused = document.activeElement === gin, fb = $('gfb') ? $('gfb').outerHTML : '';
     const key = v.phase + ':' + (v.active ? v.active.name : '') + ':' + (v.result ? v.result.card.t : '');
@@ -503,22 +495,26 @@ function Player(code) {
       h = `<div class="panel"><h2>¡Estás dentro!</h2><p>Esperando a que empiece la partida en el ordenador.</p>
         <div class="plist">${v.players.map(p => `<div class="pl"><span class="dot ${p.online ? '' : 'off'}"></span>${esc(p.name)}</div>`).join('')}</div></div>
         <div class="panel"><h3>En resumen</h3><ol style="padding-left:20px;margin:8px 0 0">
-        <li>En tu turno, coloca la canción en tu línea del tiempo según su año.</li><li>Todos pueden escribir el título y el artista: el primero que acierta gana ficha.</li>
-        <li>Si no es tu turno, apuesta si es de antes o después del año que salga, o intenta robar la carta.</li><li>Gana quien junte primero ${v.target} cartas.</li></ol></div>`;
+        <li>En tu turno, coloca la canción en tu línea del tiempo: a la <b>izquierda</b> si crees que es más antigua y a la <b>derecha</b> si es más nueva.</li>
+        ${v.mode === 'classic' ? '<li>Tienes tiempo limitado. Escribe también el título y el artista: cada acierto da 1 ficha.</li><li>Cuando no es tu turno, mira la pantalla y escucha.</li>' : '<li>Todos pueden escribir el título y el artista: el primero que acierta gana ficha.</li><li>Si no es tu turno, apuesta si es de antes o de después del año que salga, o intenta robar la carta.</li>'}
+        <li>Gana quien junte primero ${v.target} cartas.</li></ol></div>`;
     } else if (v.phase === 'end') {
       h = `<div class="panel" style="text-align:center"><div class="mut">Ha ganado</div><div class="big">${esc(v.ranking[0].name)}</div>${v.ranking.map((p, i) => `<p><b>${i + 1}.</b> ${esc(p.name)}: ${p.n} cartas</p>`).join('')}<p class="mut">Mira la pantalla para la revancha.</p></div>`;
     } else if (v.phase === 'reveal') {
       const r = v.result;
-      h = `<div class="panel" style="text-align:center"><div class="big">${r.card.y}</div><h3>${esc(r.card.t)}</h3><p class="mut">${esc(r.card.a)}</p>
+      h = `<div class="panel" style="text-align:center">${r.art ? `<img class="part" src="${esc(r.art)}" alt="Portada de ${esc(r.card.t)}">` : ''}<div class="big">${r.card.y}</div><h3>${esc(r.card.t)}</h3><p class="mut">${esc(r.card.a)}</p>
         <ul class="notes" style="text-align:left">${(r.mine.length ? r.mine : [{txt: 'Este turno no ganas ni pierdes nada.', good: true}]).map(l => `<li class="${l.good ? 'good' : 'bad'}">${esc(l.txt)}</li>`).join('')}</ul><p class="mut">Mira la pantalla.</p></div>
         ${tlPanel('Tu línea del tiempo', me.tl, null)}`;
     } else if (v.isActive) {
       const placed = v.slot != null, locked = v.steals.length > 0;
-      h = `<div class="panel"><h2>¡Te toca!</h2><p>${placed ? (locked ? 'Alguien intenta robar: ya no puedes moverla.' : 'Puedes cambiar de hueco o revelar.') : 'Escucha y toca un <b>+</b> donde creas que va la canción.'}</p>
+      h = `<div class="panel"><h2>¡Te toca!</h2><p>${placed ? (locked ? 'Alguien intenta robar: ya no puedes moverla.' : 'Puedes cambiar de hueco o pulsar Revelar.') : 'Toca un hueco: a la <b>izquierda</b> si crees que es <b>más antigua</b>, a la <b>derecha</b> si es <b>más nueva</b>.'}</p>
           <div class="mcs"><button data-m="play">▶</button><button data-m="pause">Pausa</button><button data-m="replay">Repetir</button></div></div>
         ${tlPanel('Tu línea del tiempo', me.tl, locked ? 'none' : 'place')}
         <div class="panel"><div class="row"><button class="pri xl" id="prev" ${placed ? '' : 'disabled'}>Revelar carta</button>
           <button id="pskip" ${me.f >= 1 && !placed ? '' : 'disabled'}>Saltar (1 ficha)</button><button id="pbuy" ${me.f >= 3 && !locked ? '' : 'disabled'}>Comprar (3 fichas)</button></div></div>`;
+    } else if (v.mode === 'classic') {
+      h = `<div class="panel"><h2>Turno de ${esc(v.active.name)}</h2><p>Mira la pantalla y escucha. ${v.slot == null ? 'Está pensando dónde colocarla…' : 'Ya la ha colocado.'}</p></div>
+        ${tlPanel('Tu línea del tiempo', me.tl, null)}`;
     } else {
       const a = v.active, my = v.steals.find(s => s.mine);
       h = `<div class="panel"><h2>Turno de ${esc(a.name)}</h2><p class="mut">${v.slot == null ? 'Está pensando dónde colocarla…' : 'Ya la ha colocado.'}</p></div>
@@ -528,7 +524,7 @@ function Player(code) {
         ${tlPanel('¿Robar? Línea de ' + a.name, a.tl, v.slot != null && !my && me.f >= 1 ? 'steal' : 'none')}
         <p class="small" style="margin:-6px 0 14px">${my ? 'Has intentado robar en el hueco marcado. Si ' + esc(a.name) + ' falla y tú aciertas, la carta es tuya.' : v.slot == null ? 'Cuando la coloque, podrás robar tocando otro hueco (1 ficha).' : me.f < 1 ? 'Necesitas 1 ficha para robar.' : 'Toca un + distinto si crees que se ha equivocado (1 ficha).'}</p>`;
     }
-    if (v.phase === 'turn' && v.guessing) {
+    if (v.phase === 'turn' && v.guessing && (v.mode === 'party' || v.isActive)) {
       const g = v.guess, done = g.title && g.artist;
       h += `<div class="panel"><h3>¿Qué canción es?</h3><p class="small mut">Título: ${g.title ? '<b>lo acertó ' + esc(g.title) + '</b>' : 'sin acertar'} · Artista: ${g.artist ? '<b>lo acertó ' + esc(g.artist) + '</b>' : 'sin acertar'}</p>
         ${done ? '<p>¡Ya está todo acertado!</p>' : `<form class="guess" id="gform"><input id="gin" maxlength="80" autocomplete="off" placeholder="Título o artista" aria-label="Título o artista"><button class="alt" type="submit">Enviar</button></form><div id="gfb" class="fbk"></div>`}</div>`;
@@ -547,12 +543,12 @@ function Player(code) {
         const st = v.steals.find(s => s.slot === i);
         if (v.slot === i) out.push(`<div class="card q">?<small>${v.isActive ? 'Aquí' : esc(v.active.name)}</small></div>`);
         else if (st) out.push(`<div class="card q st">?<small>${esc(st.name)}</small></div>`);
-        else if (mode === 'place' || mode === 'steal') out.push(`<button class="slot" data-${mode}="${i}" aria-label="Hueco ${i + 1}">+</button>`);
+        else if (mode === 'place' || mode === 'steal') { const lb = i === 0 ? 'Antes de ' + tl[0].y : i === tl.length ? 'Después de ' + tl[i - 1].y : 'Entre ' + tl[i - 1].y + ' y ' + tl[i].y; out.push(`<button class="slot" data-${mode}="${i}" aria-label="${lb}"><b>+</b><span>${lb}</span></button>`); }
         else out.push('<span class="gap"></span>');
       }
       if (i < tl.length) out.push(cardHTML(tl[i]));
     }
-    return `<div class="panel"><h3>${esc(title)}</h3><div class="tl">${out.join('')}</div></div>`;
+    return `<div class="panel"><h3>${esc(title)}</h3><div class="dir"><span>← Más antigua</span><span>Más nueva →</span></div><div class="tl">${out.join('')}</div></div>`;
   }
   root.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
